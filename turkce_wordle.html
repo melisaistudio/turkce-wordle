@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kelimece – Türkçe Wordle</title>
+<style>
+:root{--bg:#fafaf7;--fg:#1c1c1a;--tile:#fff;--border:#d3d3cc;--key:#dcdcd4;--correct:#4a9d5b;--present:#d4a72c;--absent:#7d7d76;--muted:#6b6b64;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161615;--fg:#f1f1ec;--tile:#1f1f1d;--border:#3b3b37;--key:#3d3d39;--correct:#3f8a50;--present:#b8902a;--absent:#4a4a46;--muted:#a3a39b}}
+:root[data-theme="dark"]{--bg:#161615;--fg:#f1f1ec;--tile:#1f1f1d;--border:#3b3b37;--key:#3d3d39;--correct:#3f8a50;--present:#b8902a;--absent:#4a4a46;--muted:#a3a39b}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center}
+header{width:100%;max-width:500px;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border)}
+h1{margin:0;font-size:1.5rem;letter-spacing:.12em;font-weight:800}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{background:none;border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:.85rem}
+.btn:hover{background:var(--key)}
+#toast{position:fixed;top:70px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:5}
+#toast.show{opacity:1}
+main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-between;width:100%;max-width:500px;padding:12px 8px 16px}
+#board{display:grid;grid-template-rows:repeat(6,1fr);gap:6px;width:min(330px,86vw);margin:8px 0}
+.row{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.tile{aspect-ratio:1;border:2px solid var(--border);background:var(--tile);display:flex;align-items:center;justify-content:center;font-size:clamp(1.5rem,8vw,2rem);font-weight:800;user-select:none}
+.tile.filled{border-color:var(--muted);animation:pop .1s}
+.tile.correct,.tile.present,.tile.absent{color:#fff;border-color:transparent}
+.tile.correct{background:var(--correct)}.tile.present{background:var(--present)}.tile.absent{background:var(--absent)}
+.tile.flip{animation:flip .5s ease}
+.row.shake{animation:shake .4s}
+@keyframes pop{50%{transform:scale(1.08)}}
+@keyframes flip{0%{transform:rotateX(0)}50%{transform:rotateX(90deg)}100%{transform:rotateX(0)}}
+@keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+#msg{min-height:3.2em;text-align:center;font-size:1rem;display:flex;flex-direction:column;align-items:center;gap:8px;justify-content:center}
+#msg .btn{background:var(--fg);color:var(--bg);border-color:var(--fg);font-weight:700;padding:8px 18px}
+#kb{width:100%;display:flex;flex-direction:column;gap:6px}
+.krow{display:flex;justify-content:center;gap:5px}
+.key{flex:1;max-width:44px;height:52px;border:0;border-radius:6px;background:var(--key);font-weight:700;font-size:.95rem;padding:0;touch-action:manipulation}
+.key.wide{flex:1.6;max-width:70px;font-size:.7rem}
+.key.correct{background:var(--correct);color:#fff}.key.present{background:var(--present);color:#fff}.key.absent{background:var(--absent);color:#fff}
+#stats{color:var(--muted);font-size:.8rem;margin-top:4px}
+details{width:min(330px,90vw);font-size:.85rem;color:var(--muted);margin-top:6px}
+summary{cursor:pointer}
+@media (max-width:420px){.key{height:48px;font-size:.85rem}}
+</style>
+</head>
+<body>
+<header>
+  <button class="btn" id="newBtn">Yeni oyun</button>
+  <h1>KELİMECE</h1>
+  <span id="stats"></span>
+</header>
+<div id="toast"></div>
+<main>
+  <div>
+    <div id="board" aria-label="Oyun tahtası"></div>
+    <div id="msg"></div>
+    <details><summary>Nasıl oynanır?</summary>
+      <p>6 denemede 5 harfli gizli Türkçe kelimeyi bul. <b style="color:var(--correct)">Yeşil</b>: harf doğru yerde. <b style="color:var(--present)">Sarı</b>: harf kelimede var ama yeri yanlış. <b>Gri</b>: harf kelimede yok. Türkçe harfleri (ç, ğ, ı, ö, ş, ü) kullanmayı unutma!</p>
+    </details>
+  </div>
+  <div id="kb"></div>
+</main>
+<script>
+const ALPHA = "abcçdefgğhıijklmnoöprsştuüvyz";
+const RAW = `
+abone acele acemi adres afişe ağlak ahlak ahmak ailem akran aksak aktör alaca alkış altın angut anket antik arıza armut arsız asker aslan atlas avize ayran ayrık aşure araba
+bahar bahçe balık balta banka baraj basın bayan bayat bebek bedel belge beyaz bilet bilgi bitki bodur boğaz bozuk bulut burun buzul büyük bıçak bölge börek balon
+cadde cahil canlı cebir ceket cesur cevap cılız cümle cumba
+çabuk çadır çağrı çakıl çalar çamur çanta çatal çayır çekiç çelik çeşit çiçek çilek çizgi çocuk çorba çukur çözüm çürük çınar
+daire damak damar damla dantel darbe davul dayak defne defter değer deniz deste devam devre dilek direk doğru doğum dokuz domuz dönem dudak duman durak durum düğme düğün dünya dürüm düzen dalga dolap
+ekmek ekran elbet elmas emlak emsal engel erdem erken eşarp eşlik eşya evrak evren eylem eylül ezber ezgi
+fakat fakir fasıl fayda felek fidan fikir filiz final firma fiyat fırın fırça
+galip garip gelin genel geniş gevrek gezgin gıcık girdi gitar gizem gölge gönül görev görüş gövde gübre güçlü gülüş gümüş günah güneş güven güzel gurur gurbet
+haber hafif hafta halat halka hamur hangi hanım hasta havlu havuz hayal hayat hayır hazır hazin helal hemen heves hesap heyet hilal hışım hudut huzur hücre
+ırmak ıslak ıslık ısrar
+ibret ifade ikili ikram ilkel illet inanç insan iptal irade irfan isyan işlem ihale ihmal
+jeton jilet
+kabak kabul kadro kafes kağıt kahve kalem kalın kalıp kanun kapak kaput karar kargo karma kaşık katil kavga kavun kayak kayık kazan kemer kenar kepçe kesik kibar kilit kilim kimse kiraz kitap komik konak korku koyun köprü köken kömür köpek kural kurum kuzey küçük küfür külah kümes kürek kürsü kıdem kılıç kırık kıvam kısım kısır kışla kızıl kazak kemik kumaş kumar kablo kaşar karga kuşak
+lakap lamba leğen levha liman liste lokma lokum lügat
+macun madde mahal mahşer makas makam makul maruz masal masum mayıs mazot medya melek merak metin meyve mezar mısır miras misal mutlu müdür müzik mühür mümin
+nakış nakit namaz nasıl nefes nehir nesil nokta nöbet nüfus nutuk nikah niyet nesne
+olgun orman ortak önlem önsöz örnek özlem
+pabuç pamuk panel parça parti pasta pazar perde petek pilot pınar plaka polis posta prens
+radyo rakam rakip rapor resim rezil roman
+sabah sabır sabun sağır sahil sahne sahte salon saman samur sanat sanık saray satır savaş saygı sayfa sebep sebze sehpa selam sepet serin sergi sesli sevgi seyir sezon sıcak sıfır sınav sınıf sınır sicil silah siyah sokak soğan soğuk soluk sonuç sorun söğüt suçlu surat sürat süslü süzme saçma sakal sakin salça sargı satış sevda sevap sinir sivri
+şapka şarap şarkı şehir şeker şifre şimdi şirin şüphe şurup şahin
+tabak tablo tabut tahta takas takip takım talep tamam tarak tarih tarla tavan tavuk tavır tayfa tebrik temiz tepsi terzi teyze tilki tokat toplu torun tuğla tutuk tuzak türkü tütün tüfek tünel tırpan tavla tatil tatlı tuzlu tahin taksi tarım tekne tepki tomar turşu
+unvan uzman
+üçgen ürkek üslup üstat üzgün
+vakıf vakit vapur vasat vatan vazo vefa vekil verim vites vurgu vücut vagon
+yakın yalan yamuk yanak yanıt yarım yarış yasak yatak yavru yayla yazar yazık yedek yelek yemek yemin yeşil yetim yiğit yoğun yolcu yorum yumak yumru yüzük yüzey yürek yürüş yüzme yıkım yılan yazgı yetki yakıt yüzde
+zafer zaman zarar zarif zayıf zemin zihin zirve ziyan zorba zorlu zulüm zümre zurna zehir zorla
+`;
+const WORDS = [...new Set(RAW.split(/\s+/).filter(w => [...w].length === 5 && [...w].every(c => ALPHA.includes(c))))];
+const SET = new Set(WORDS);
+const ROWS = 6, COLS = 5;
+const LAYOUT = [
+  "e r t y u ı o p ğ ü".split(" "),
+  "a s d f g h j k l ş i".split(" "),
+  ["ENTER", ..."z c v b n m ö ç".split(" "), "SİL"]
+];
+const up = s => s.toLocaleUpperCase("tr");
+
+let answer, row, col, guess, over, busy, keyState;
+const boardEl = document.getElementById("board");
+const kbEl = document.getElementById("kb");
+const msgEl = document.getElementById("msg");
+const toastEl = document.getElementById("toast");
+const statsEl = document.getElementById("stats");
+
+let stats = { played: 0, wins: 0 };
+try { const s = JSON.parse(localStorage.getItem("kelimece-stats")); if (s && typeof s.played === "number") stats = s; } catch (e) {}
+function saveStats() { try { localStorage.setItem("kelimece-stats", JSON.stringify(stats)); } catch (e) {} showStats(); }
+function showStats() { statsEl.textContent = stats.played ? stats.wins + "/" + stats.played : ""; }
+
+function buildBoard() {
+  boardEl.innerHTML = "";
+  for (let r = 0; r < ROWS; r++) {
+    const rowEl = document.createElement("div");
+    rowEl.className = "row";
+    for (let c = 0; c < COLS; c++) {
+      const t = document.createElement("div");
+      t.className = "tile";
+      rowEl.appendChild(t);
+    }
+    boardEl.appendChild(rowEl);
+  }
+}
+function buildKeyboard() {
+  kbEl.innerHTML = "";
+  LAYOUT.forEach(keys => {
+    const r = document.createElement("div");
+    r.className = "krow";
+    keys.forEach(k => {
+      const b = document.createElement("button");
+      b.className = "key" + (k.length > 1 ? " wide" : "");
+      b.textContent = up(k);
+      b.dataset.key = k;
+      b.addEventListener("click", () => handle(k));
+      r.appendChild(b);
+    });
+    kbEl.appendChild(r);
+  });
+}
+function tile(r, c) { return boardEl.children[r].children[c]; }
+
+function toast(text, ms = 1400) {
+  toastEl.textContent = text;
+  toastEl.classList.add("show");
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => toastEl.classList.remove("show"), ms);
+}
+
+function newGame() {
+  answer = WORDS[Math.floor(Math.random() * WORDS.length)];
+  row = 0; col = 0; guess = []; over = false; busy = false; keyState = {};
+  buildBoard(); buildKeyboard();
+  msgEl.innerHTML = "";
+}
+
+function handle(k) {
+  if (over || busy) return;
+  if (k === "ENTER") return submit();
+  if (k === "SİL") {
+    if (col > 0) { col--; guess.pop(); const t = tile(row, col); t.textContent = ""; t.classList.remove("filled"); }
+    return;
+  }
+  if (col < COLS && ALPHA.includes(k)) {
+    const t = tile(row, col);
+    t.textContent = up(k);
+    t.classList.add("filled");
+    guess.push(k); col++;
+  }
+}
+
+function evaluate(g, a) {
+  const res = Array(COLS).fill("absent");
+  const left = {};
+  for (let i = 0; i < COLS; i++) {
+    if (g[i] === a[i]) res[i] = "correct";
+    else left[a[i]] = (left[a[i]] || 0) + 1;
+  }
+  for (let i = 0; i < COLS; i++) {
+    if (res[i] === "correct") continue;
+    if (left[g[i]] > 0) { res[i] = "present"; left[g[i]]--; }
+  }
+  return res;
+}
+
+function submit() {
+  if (col < COLS) { shake(); return toast("Yetersiz harf"); }
+  const word = guess.join("");
+  if (!SET.has(word)) { shake(); return toast("Kelime listede yok"); }
+  const res = evaluate(guess, [...answer]);
+  busy = true;
+  const r = row, g = guess.slice();
+  res.forEach((s, i) => {
+    setTimeout(() => {
+      const t = tile(r, i);
+      t.classList.add("flip");
+      setTimeout(() => { t.classList.remove("filled"); t.classList.add(s); }, 250);
+    }, i * 280);
+  });
+  setTimeout(() => {
+    const rank = { absent: 1, present: 2, correct: 3 };
+    g.forEach((ch, i) => {
+      if (!keyState[ch] || rank[res[i]] > rank[keyState[ch]]) keyState[ch] = res[i];
+    });
+    document.querySelectorAll(".key").forEach(b => {
+      const s = keyState[b.dataset.key];
+      if (s) b.className = "key " + s;
+    });
+    busy = false;
+    if (word === answer) return finish(true);
+    if (r === ROWS - 1) return finish(false);
+  }, COLS * 280 + 300);
+  row++; col = 0; guess = [];
+}
+
+function shake() {
+  const el = boardEl.children[row];
+  el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake");
+}
+
+function finish(won) {
+  over = true;
+  stats.played++; if (won) stats.wins++;
+  saveStats();
+  const names = ["", "İlk denemede", "2. denemede", "3. denemede", "4. denemede", "5. denemede", "Son hakta"];
+  msgEl.innerHTML = "";
+  const p = document.createElement("div");
+  p.textContent = won ? "Tebrikler! " + names[row] + " buldun." : "Olmadı! Kelime: " + up(answer);
+  const b = document.createElement("button");
+  b.className = "btn"; b.textContent = "Tekrar oyna";
+  b.addEventListener("click", newGame);
+  msgEl.append(p, b);
+}
+
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "Enter") { e.preventDefault(); return handle("ENTER"); }
+  if (e.key === "Backspace") return handle("SİL");
+  if (e.key.length === 1) {
+    const k = e.key.toLocaleLowerCase("tr");
+    if (ALPHA.includes(k)) handle(k);
+  }
+});
+document.getElementById("newBtn").addEventListener("click", e => { e.target.blur(); newGame(); });
+
+showStats();
+newGame();
+</script>
+</body>
+</html>
